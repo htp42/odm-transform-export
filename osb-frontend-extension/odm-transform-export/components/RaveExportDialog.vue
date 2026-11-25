@@ -12,13 +12,7 @@
   >
     <template #body>
       <template v-if="!report">
-        <p class="mb-6">
-          {{
-            $t('OdmTransformExport.description', {
-              count: context.targets.length,
-            })
-          }}
-        </p>
+        <p class="mb-6">{{ $t('OdmTransformExport.description') }}</p>
         <v-form ref="observer">
           <v-text-field
             v-model="raveStudyOid"

@@ -2,7 +2,7 @@
   "OdmTransformExport": {
     "menu_label": "Export for Medidata Rave",
     "title": "Export for Medidata Rave",
-    "description": "Exports the {count} form(s) of the current preview as ODM XML that Medidata Rave can import. Everything that can be fixed automatically is fixed; the rest is listed for manual review.",
+    "description": "Exports the current preview as ODM XML that Medidata Rave can import. Everything that can be fixed automatically is fixed; the rest is listed for manual review.",
     "study_oid": "Rave study OID",
     "study_oid_hint": "Optional. Rave uses the Study OID to match the target project.",
     "protocol_name": "Rave protocol name",

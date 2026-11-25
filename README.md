@@ -4,8 +4,9 @@ An [OpenStudyBuilder](https://openstudybuilder.com) extension that exports CRFs
 as ODM XML that Medidata Rave can import.
 
 It adds **Export for Medidata Rave** to the export menu of **Library → CRF
-Viewer**. The CRF Viewer's forms are exported with all vendor namespaces, then
-transformed for Rave: everything that can be fixed mechanically is fixed (namespace
+Viewer**, and as a button next to the XML, PDF and HTML exports of the **CRF
+Builder → CRF Viewer** tab. The previewed collections, forms, item groups or
+items are exported with all vendor namespaces, then transformed for Rave: everything that can be fixed mechanically is fixed (namespace
 layout, OIDs, DataTypes, `mdsol:` attributes, label items, field order, and more),
 and the issues that need a person to decide are listed in the dialog.
 
@@ -15,13 +16,14 @@ and the issues that need a person to decide are listed in the dialog.
 |--------|------------|------------------------------------|
 | [`core/`](core/README.md) | `odm-transform-export` Python library: the ODM → Rave transform. Depends only on lxml. | A package in the extensions API's Python environment |
 | [`osb-api-extension/`](osb-api-extension/README.md) | `odm_transform_export_ext`: extensions API endpoint that exports and transforms in one call | `api/extensions/odm_transform_export_ext/` |
-| [`osb-frontend-extension/`](osb-frontend-extension/README.md) | `odm-transform-export`: the CRF Viewer menu entry and its dialog | `frontend/src/extensions/odm-transform-export/` |
+| [`osb-frontend-extension/`](osb-frontend-extension/README.md) | `odm-transform-export`: the CRF viewers' export entry and its dialog | `frontend/src/extensions/odm-transform-export/` |
 
 ## Requirements
 
 - OpenStudyBuilder with the extensions API (port 8009 by default).
 - An OpenStudyBuilder frontend with the **CRF Viewer export actions** extension
-  point: `OdmViewer.vue` loads `src/extensions/*/crf-viewer/exportActions.js`.
+  point: `OdmViewer.vue` (Library → CRF Viewer) and `OdmBuildingViewer.vue`
+  (CRF Builder → CRF Viewer) load `src/extensions/*/crf-viewer/exportActions.js`.
   It is available in
   [htp42/openstudybuilder-solution-packaging](https://github.com/htp42/openstudybuilder-solution-packaging);
   without it the frontend extension is ignored.

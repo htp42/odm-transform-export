@@ -1,18 +1,20 @@
 # odm-transform-export — OSB Frontend Extension
 
-A StudyBuilder frontend extension that adds **Export for Medidata Rave** to the
-export menu of **Library → CRF Viewer**.
+A StudyBuilder frontend extension that adds **Export for Medidata Rave** to both
+CRF viewers: an entry in the export menu of **Library → CRF Viewer**, and a button
+next to the XML, PDF and HTML exports of the **CRF Builder → CRF Viewer** tab.
 
 Requires the [OSB API extension](../osb-api-extension/README.md), and a frontend
-whose `OdmViewer.vue` loads `src/extensions/*/crf-viewer/exportActions.js` (the
-CRF Viewer export actions extension point). On a frontend without that extension
+whose CRF viewers load `src/extensions/*/crf-viewer/exportActions.js` (the CRF
+Viewer export actions extension point). On a frontend without that extension
 point, this extension is not loaded anywhere and has no effect.
 
 ## What it does
 
-The entry is enabled once a CRF preview has been generated, like the built-in XML,
-PDF and HTML entries, and exports the same forms. It opens a dialog with two
-optional fields:
+The entry is available once a CRF preview has been generated, like the built-in
+XML, PDF and HTML exports, and exports the same content: the selected forms in
+Library → CRF Viewer, or the selected collection, form, item group or item, at the
+selected version, in the CRF Builder. It opens a dialog with two optional fields:
 
 - **Rave study OID**: written as the Study OID, which Rave uses to match the
   target project.
@@ -27,7 +29,7 @@ and explanation. The applied changes can be expanded below.
 
 | File | Role |
 |------|------|
-| `crf-viewer/exportActions.js` | Registers the menu entry with the CRF Viewer |
+| `crf-viewer/exportActions.js` | Registers the export entry with both CRF viewers |
 | `components/RaveExportDialog.vue` | Dialog, export call and report |
 | `components/ChangesTable.vue` | Table of transform changes |
 | `api/extensions.js` | Client for `GET /odm-transform-export-ext/rave-exports` |
