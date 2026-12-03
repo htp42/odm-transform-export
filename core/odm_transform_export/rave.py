@@ -8,7 +8,8 @@ Transform pipeline (in execution order):
   ODM-003   Namespace promotion  — empty-ns elements lifted to the ODM namespace
   RAVE-001  ODMVersion           — set to "1.3"
   RAVE-002  Granularity          — set to "Metadata"
-  ODM-004   CreationDateTime     — space→T separator; microseconds stripped
+  ODM-004   CreationDateTime     — space→T separator
+  RAVE-005  CreationDateTime     — fractional seconds stripped (Rave caution)
   ODM-052   GlobalVariables order — StudyName → StudyDescription → ProtocolName
   Fix-11    Study OID / ProtocolName override (rave_study_oid / rave_protocol_name)
   RAVE-011  CodeList OID dedup   — @suffix stripped from CodeList OIDs; byte-identical
@@ -203,7 +204,7 @@ def transform_for_rave(
     # 1. Element namespace promotion (ODM-003: elements in empty ns when odm: is prefix)
     _promote_namespace(root, nsmap, result)
 
-    # 2. ODM header fixes (RAVE-001, RAVE-002, ODM-004)
+    # 2. ODM header fixes (RAVE-001, RAVE-002, ODM-004, RAVE-005)
     _fix_odm_header(root, result)
 
     # 3. GlobalVariables child order (ODM-052)
@@ -348,11 +349,14 @@ def _promote_namespace(
         ))
 
 
-# ── ODM header (RAVE-001, RAVE-002, ODM-004) ─────────────────────────────────
+# ── ODM header (RAVE-001, RAVE-002, ODM-004, RAVE-005) ─────────────────────────────────
 
-def _fix_datetime_str(dt: str) -> str:
-    fixed = re.sub(r'(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})', r'\1T\2', dt)
-    return re.sub(r'(T\d{2}:\d{2}:\d{2})\.\d+', r'\1', fixed)
+def _fix_datetime_separator(dt: str) -> str:
+    return re.sub(r'(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})', r'\1T\2', dt)
+
+
+def _strip_datetime_fraction(dt: str) -> str:
+    return re.sub(r'(T\d{2}:\d{2}:\d{2})\.\d+', r'\1', dt)
 
 
 def _fix_odm_header(root: etree._Element, result: TransformResult) -> None:
@@ -376,12 +380,24 @@ def _fix_odm_header(root: etree._Element, result: TransformResult) -> None:
 
     dt = root.get("CreationDateTime")
     if dt:
-        fixed = _fix_datetime_str(dt)
+        fixed = _fix_datetime_separator(dt)
         if fixed != dt:
             root.set("CreationDateTime", fixed)
             result.changes.append(Change(
                 status=ChangeStatus.APPLIED, rule="ODM-004",
-                description="CreationDateTime reformatted to valid ODM datetime.",
+                description="CreationDateTime: space separator replaced with 'T'.",
+                location="/ODM", old_value=dt, new_value=fixed,
+            ))
+            dt = fixed
+        fixed = _strip_datetime_fraction(dt)
+        if fixed != dt:
+            root.set("CreationDateTime", fixed)
+            result.changes.append(Change(
+                status=ChangeStatus.APPLIED, rule="RAVE-005",
+                description=(
+                    "CreationDateTime: fractional seconds removed (valid ODM, "
+                    "but Rave tolerance unknown)."
+                ),
                 location="/ODM", old_value=dt, new_value=fixed,
             ))
 
@@ -1506,7 +1522,8 @@ def _reorder_def_children(
             children = list(parent)
             if len(children) < 2:
                 continue
-            keys = [child_key(c) for c in children]
+            # Comments / PIs do not count towards the order (they sort last)
+            keys = [child_key(c) for c in children if isinstance(c.tag, str)]
             if keys == sorted(keys):
                 continue  # already in order
             sorted_children = sorted(children, key=child_key)  # stable
@@ -1531,6 +1548,13 @@ def _reorder_def_children(
 
 
 # ── Reorder ItemDef body children per Rave required sequence (RAVE-118) ──────
+
+def _child_label(el: etree._Element) -> str:
+    """Local name of an element child; '#comment' / '#pi' for the others."""
+    if isinstance(el.tag, str):
+        return etree.QName(el.tag).localname
+    return "#comment" if isinstance(el, etree._Comment) else "#pi"
+
 
 def _reorder_itemdef_body(
     root: etree._Element, nsmap: dict, result: TransformResult
@@ -1558,7 +1582,8 @@ def _reorder_itemdef_body(
         children = list(item_def)
         if len(children) < 2:
             continue
-        keys = [child_key(c) for c in children]
+        # Comments / PIs do not count towards the order (they sort last)
+        keys = [child_key(c) for c in children if isinstance(c.tag, str)]
         if keys == sorted(keys):
             continue  # already in order
         sorted_children = sorted(children, key=child_key)
@@ -1568,8 +1593,8 @@ def _reorder_itemdef_body(
         for c in sorted_children:
             c.tail = tails[id(c)]
             item_def.append(c)
-        before_locals = [etree.QName(c.tag).localname for c in children]
-        after_locals  = [etree.QName(c.tag).localname for c in sorted_children]
+        before_locals = [_child_label(c) for c in children]
+        after_locals  = [_child_label(c) for c in sorted_children]
         result.changes.append(Change(
             status=ChangeStatus.APPLIED, rule="RAVE-118",
             description=(

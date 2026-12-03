@@ -17,11 +17,17 @@ from __future__ import annotations
 # Exported as a public constant so the transformer can import it directly.
 MDSOL_KNOWN_ATTRS: dict[str, frozenset[str]] = {
     "ODM": frozenset(),
-    "Study": frozenset(),
+    "Study": frozenset({
+        "ProjectType",
+    }),
     "MetaDataVersion": frozenset({
-        "PrimaryFormOID", "DefaultMatrixOID", "SignaturePrompt",
+        "PrimaryFormOID", "DefaultMatrixOID", "DeleteExisting", "SignaturePrompt",
     }),
     "StudyEventDef": frozenset({
+        # Folder scheduling windows (Rave PDF, StudyEventDef table)
+        "AccessDays", "StartWinDays", "TargetDays", "EndWinDays",
+        "OverDueDays", "CloseDays",
+        # Not in the Rave PDF; kept from the ALS mapping
         "StudyEventRepeatKey", "AllowRemoveRepeat", "IsVisible",
         "ChronologicalOrder",
     }),
@@ -67,6 +73,9 @@ MDSOL_KNOWN_ATTRS: dict[str, frozenset[str]] = {
         "ExternalDictionaryType",
     }),
     "CodeListItem": frozenset({
+        # Rave PDF: mdsol:OrderNumber (dictionary entry position), mdsol:Specify.
+        # Plain ODM 1.3.2 OrderNumber is a different attribute (see RAVE-101).
+        "OrderNumber", "Specify",
         "UserNote", "TranslationComment",
     }),
     "EnumeratedItem": frozenset({
@@ -74,7 +83,10 @@ MDSOL_KNOWN_ATTRS: dict[str, frozenset[str]] = {
     }),
     "MethodDef": frozenset(),
     "ConditionDef": frozenset(),
-    "MeasurementUnit": frozenset(),
+    "MeasurementUnit": frozenset({
+        "UnitDictionaryName", "ConstantA", "ConstantB", "ConstantC", "ConstantK",
+        "OrderNumber", "StandardUnit",
+    }),
 }
 
 # ── Semantic rename map (applied *after* PascalCase conversion) ──────────────
@@ -121,6 +133,7 @@ MDSOL_BOOLEAN_DEFAULTS: dict[str, str] = {
     "VisualVerify":          "No",
     "DoesNotBreakSignature": "No",
     "Specify":               "No",
+    "StandardUnit":          "No",
 }
 
 # mdsol: attrs on ItemDef that must be expressed as child elements.

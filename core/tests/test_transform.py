@@ -556,3 +556,156 @@ class TestDefChildOrder:
     def test_indentation_kept(self):
         form = self._get("FormDef", "F1")
         assert [c.tail for c in form] == ["\n        "] * 3 + ["\n      "]
+
+
+# ── RAVE-130: mdsol: attributes declared by the Rave RWS schema PDF ──────────
+
+def _write(tmp_path: Path, body: str, dt: str = "2026-04-17T12:09:43+00:00") -> Path:
+    src = tmp_path / "in.xml"
+    src.write_text(
+        f'<?xml version="1.0"?><ODM xmlns="{ODM_NS}" xmlns:mdsol="{MDSOL_NS}"'
+        f' FileType="Snapshot" FileOID="T" CreationDateTime="{dt}"'
+        f' ODMVersion="1.3" Granularity="Metadata">{body}</ODM>'
+    )
+    return src
+
+
+_GV = (
+    '<GlobalVariables><StudyName>s</StudyName><StudyDescription>d</StudyDescription>'
+    '<ProtocolName>p</ProtocolName></GlobalVariables>'
+)
+
+_PDF_ATTRS_BODY = (
+    '<Study OID="S1" mdsol:ProjectType="Project">' + _GV +
+    '<BasicDefinitions>'
+    '<MeasurementUnit OID="MU1" Name="kg" mdsol:UnitDictionaryName="Weight"'
+    ' mdsol:ConstantA="1" mdsol:ConstantB="1" mdsol:ConstantC="0"'
+    ' mdsol:ConstantK="0" mdsol:OrderNumber="1" mdsol:StandardUnit="Yes">'
+    '<Symbol><TranslatedText>kg</TranslatedText></Symbol></MeasurementUnit>'
+    '</BasicDefinitions>'
+    '<MetaDataVersion OID="M1" Name="v1" mdsol:PrimaryFormOID="F1"'
+    ' mdsol:DefaultMatrixOID="X" mdsol:SignaturePrompt="p" mdsol:DeleteExisting="Yes">'
+    '<StudyEventDef OID="SE1" Name="V1" Repeating="No" Type="Scheduled"'
+    ' mdsol:AccessDays="1" mdsol:StartWinDays="2" mdsol:TargetDays="3"'
+    ' mdsol:EndWinDays="4" mdsol:OverDueDays="5" mdsol:CloseDays="6"'
+    ' mdsol:StudyEventRepeatKey="1" mdsol:AllowRemoveRepeat="Yes"'
+    ' mdsol:ChronologicalOrder="1"/>'
+    '<CodeList OID="CL1" Name="YN" DataType="text">'
+    '<CodeListItem CodedValue="Y" mdsol:OrderNumber="1" mdsol:Specify="Yes">'
+    '<Decode><TranslatedText>Yes</TranslatedText></Decode></CodeListItem>'
+    '<CodeListItem CodedValue="N" OrderNumber="2">'
+    '<Decode><TranslatedText>No</TranslatedText></Decode></CodeListItem>'
+    '</CodeList>'
+    '</MetaDataVersion></Study>'
+)
+
+_PDF_ATTRS = {
+    "Study": {"ProjectType"},
+    "MetaDataVersion": {
+        "PrimaryFormOID", "DefaultMatrixOID", "SignaturePrompt", "DeleteExisting",
+    },
+    "StudyEventDef": {
+        "AccessDays", "StartWinDays", "TargetDays", "EndWinDays", "OverDueDays",
+        "CloseDays", "StudyEventRepeatKey", "AllowRemoveRepeat", "ChronologicalOrder",
+    },
+    "MeasurementUnit": {
+        "UnitDictionaryName", "ConstantA", "ConstantB", "ConstantC", "ConstantK",
+        "OrderNumber", "StandardUnit",
+    },
+}
+
+
+class TestRaveSchemaPdfAttributes:
+    def test_no_rave_130_for_pdf_attributes(self, tmp_path):
+        result, _ = transform_file(_write(tmp_path, _PDF_ATTRS_BODY), edc="rave", dry_run=True)
+        assert [c.description for c in result.changes if c.rule == "RAVE-130"] == []
+
+    @pytest.mark.parametrize("tag, expected", sorted(_PDF_ATTRS.items()))
+    def test_pdf_attributes_kept(self, tmp_path, tag, expected):
+        root = parse(transform_bytes(_write(tmp_path, _PDF_ATTRS_BODY)))
+        el = next(root.iter(f"{{{ODM_NS}}}{tag}"))
+        assert expected <= set(mdsol_attrs(el))
+
+    def test_mdsol_order_number_kept_plain_order_number_removed(self, tmp_path):
+        root = parse(transform_bytes(_write(tmp_path, _PDF_ATTRS_BODY)))
+        items = {i.get("CodedValue"): i for i in root.iter(f"{{{ODM_NS}}}CodeListItem")}
+        y, n = items["Y"], items["N"]
+        assert mdsol_attrs(y) == {"OrderNumber": "1", "Specify": "Yes"}
+        assert n.get("OrderNumber") is None
+
+    def test_standard_unit_no_dropped_as_default(self, tmp_path):
+        body = _PDF_ATTRS_BODY.replace('mdsol:StandardUnit="Yes"', 'mdsol:StandardUnit="No"')
+        root = parse(transform_bytes(_write(tmp_path, body)))
+        mu = next(root.iter(f"{{{ODM_NS}}}MeasurementUnit"))
+        assert "StandardUnit" not in mdsol_attrs(mu)
+
+
+# ── ODM-004 / RAVE-005: CreationDateTime ─────────────────────────────────────
+
+@pytest.mark.parametrize("dt, expected_rules", [
+    ("2026-04-17 12:09:43.050086+00:00", ["ODM-004", "RAVE-005"]),
+    ("2026-04-17T12:09:43.050086+00:00", ["RAVE-005"]),
+    ("2026-04-17 12:09:43+00:00",        ["ODM-004"]),
+    ("2026-04-17T12:09:43+00:00",        []),
+])
+def test_creation_datetime_fix_rules(tmp_path, dt, expected_rules):
+    src = _write(tmp_path, '<Study OID="S">' + _GV + '</Study>', dt=dt)
+    result, _ = transform_file(src, edc="rave", dry_run=True)
+    changes = [c for c in result.changes if c.rule in ("ODM-004", "RAVE-005")]
+    assert [c.rule for c in changes] == expected_rules
+    if changes:
+        assert changes[-1].new_value == "2026-04-17T12:09:43+00:00"
+
+
+def test_creation_datetime_split_values(tmp_path):
+    src = _write(tmp_path, '<Study OID="S">' + _GV + '</Study>',
+                 dt="2026-04-17 12:09:43.050086+00:00")
+    result, _ = transform_file(src, edc="rave", dry_run=True)
+    odm004, rave005 = [c for c in result.changes if c.rule in ("ODM-004", "RAVE-005")]
+    assert odm004.new_value == "2026-04-17T12:09:43.050086+00:00"
+    assert rave005.old_value == "2026-04-17T12:09:43.050086+00:00"
+    assert rave005.new_value == "2026-04-17T12:09:43+00:00"
+
+
+# ── XML comments among children do not crash or trigger reorders ────────────
+
+def _element_names(el: etree._Element) -> list[str]:
+    return [etree.QName(c).localname for c in el if isinstance(c.tag, str)]
+
+
+_MDV_WITH_COMMENTS = (
+    '<Study OID="S"><GlobalVariables><!-- gv --><ProtocolName>p</ProtocolName>'
+    '<StudyName>s</StudyName><StudyDescription>d</StudyDescription></GlobalVariables>'
+    '<MetaDataVersion OID="M" Name="v">'
+    '<FormDef OID="F1" Name="F" Repeating="No"><!-- c -->'
+    '<ItemGroupRef ItemGroupOID="G1" Mandatory="Yes"/><mdsol:HelpText>h</mdsol:HelpText>'
+    '</FormDef>'
+    '<ItemGroupDef OID="G1" Name="G" Repeating="No"><!-- c -->'
+    '<ItemRef ItemOID="I1" Mandatory="No"/></ItemGroupDef>'
+    '<ItemDef OID="I1" Name="I" DataType="text" Length="10">'
+    '<Alias Context="x" Name="y"/><!-- c -->'
+    '<Question><TranslatedText>q</TranslatedText></Question></ItemDef>'
+    '</MetaDataVersion></Study>'
+)
+
+
+class TestCommentsAmongChildren:
+    def _run(self, tmp_path):
+        return transform_file(_write(tmp_path, _MDV_WITH_COMMENTS), edc="rave", dry_run=False)
+
+    def test_comment_before_odm_children_is_not_a_reorder(self, tmp_path):
+        result, _ = self._run(tmp_path)
+        assert [c for c in result.changes if c.rule in ("ODM-059", "ODM-060")] == []
+
+    def test_itemdef_reorder_with_comment(self, tmp_path):
+        result, xml = self._run(tmp_path)
+        (change,) = [c for c in result.changes if c.rule == "RAVE-118"]
+        assert "#comment" in change.old_value
+        item = next(parse(xml).iter(f"{{{ODM_NS}}}ItemDef"))
+        assert _element_names(item) == ["Question", "Alias"]
+
+    def test_global_variables_reorder_with_comment(self, tmp_path):
+        result, xml = self._run(tmp_path)
+        assert [c.rule for c in result.changes].count("ODM-052") == 1
+        gv = next(parse(xml).iter(f"{{{ODM_NS}}}GlobalVariables"))
+        assert _element_names(gv) == ["StudyName", "StudyDescription", "ProtocolName"]

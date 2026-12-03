@@ -73,7 +73,7 @@ the constants of its Rave rule set. Make rule changes in the validator first,
 then copy them here.
 
 `rave.py` is identical to the validator's copy apart from its
-`from .rave_schema import (` line. `transformer.py` follows the validator's, and
+`from .rave_schema import (` line and the comment handling described below. `transformer.py` follows the validator's, and
 adds the in-memory entry point `transform_odm`, a parser that resolves no
 entities and makes no network access, and no base-ODM (`edc=""`) transform.
 
@@ -91,6 +91,16 @@ now fixed in the validator and copied here:
 
 Without the first two the output has undeclared namespace prefixes, so it is
 not well-formed XML.
+
+### XML comments among children
+
+Here, `_reorder_def_children` (ODM-059, ODM-060) and `_reorder_itemdef_body`
+(RAVE-118) ignore comments and processing instructions when deciding whether a
+parent is out of order, and RAVE-118 no longer calls `etree.QName` on them. In
+the validator's copy, an `ItemDef` that needs reordering and holds a comment
+crashes the whole transform, and a comment before the first ODM child is enough
+to trigger a FormDef / ItemGroupDef reorder that moves every comment to the end.
+Port this to the validator, then drop this section.
 
 ### Known gap
 
